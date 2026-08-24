@@ -58,8 +58,11 @@ STATIC_DIR = BASE_DIR / "static"
 CONFIG_PATH = APP_DIR / "config.json"
 
 DEFAULT_AIMP_PORT = 19122
+DEFAULT_VLC_PORT = 8080
+VLC_NORMAL_VOLUME = 256
 REQUEST_TIMEOUT = 2.5
 LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico"}
+VLC_PLAYLIST_ID = "vlc:root"
 
 
 def clear_console() -> None:
@@ -69,8 +72,12 @@ def clear_console() -> None:
 class AppConfig(BaseModel):
     connection_type: str = "AIMP (Direct HTTP API)"
     language: str = "en"
+    # Pola AIMP zostaja bez zmian, aby dotychczasowy config.json byl zgodny.
     aimp_ip: str = "127.0.0.1"
     aimp_port: int = DEFAULT_AIMP_PORT
+    vlc_ip: str = "127.0.0.1"
+    vlc_port: int = DEFAULT_VLC_PORT
+    vlc_password: str = ""
     custom_management_name: str = "Grupa Techniczna Audio"
     custom_logo_url: str = ""
     theme_color: str = "#1fbf75"
@@ -79,8 +86,8 @@ class AppConfig(BaseModel):
     @field_validator("connection_type")
     @classmethod
     def validate_connection_type(cls, value: str) -> str:
-        if value != "AIMP (Direct HTTP API)":
-            raise ValueError("Obecnie obslugiwane jest tylko polaczenie AIMP (Direct HTTP API).")
+        if value not in {"AIMP (Direct HTTP API)", "VLC (HTTP API)"}:
+            raise ValueError("Obslugiwane sa polaczenia AIMP (Direct HTTP API) i VLC (HTTP API).")
         return value
 
     @field_validator("language")
@@ -91,7 +98,7 @@ class AppConfig(BaseModel):
             raise ValueError("Language must be 'en' or 'pl'.")
         return normalized
 
-    @field_validator("aimp_port")
+    @field_validator("aimp_port", "vlc_port")
     @classmethod
     def validate_port(cls, value: int) -> int:
         if value < 1 or value > 65535:
@@ -143,6 +150,21 @@ def require_config() -> AppConfig:
 
 def aimp_base_url(config: AppConfig) -> str:
     return f"http://{config.aimp_ip}:{config.aimp_port}"
+
+
+def vlc_base_url(config: AppConfig) -> str:
+    return f"http://{config.vlc_ip}:{config.vlc_port}"
+
+
+def is_vlc(config: AppConfig) -> bool:
+    return config.connection_type == "VLC (HTTP API)"
+
+
+def config_for_client(config: AppConfig) -> dict[str, Any]:
+    """Konfiguracja bez hasla VLC, ktora moze trafic do przegladarki."""
+    data = config.model_dump(exclude={"vlc_password"})
+    data["vlc_password_configured"] = bool(config.vlc_password)
+    return data
 
 
 def resolve_logo_path(config: AppConfig) -> Path | None:
@@ -220,6 +242,35 @@ async def proxy_aimp_request(
 
     if response.status_code >= 400:
         raise HTTPException(status_code=502, detail={"aimp_status": response.status_code, "body": response.text})
+    return response_payload(response)
+
+
+async def raw_vlc_request(
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+) -> httpx.Response:
+    """Wolania VLC sa obslugiwanie osobno od AIMP.
+
+    VLC HTTP API przyjmuje polecenia jako parametry GET endpointu statusu.
+    Haslo jest przekazywane tylko do VLC przez Basic Auth i nigdy nie wraca
+    przez API Conductor.
+    """
+    config = require_config()
+    auth = httpx.BasicAuth("", config.vlc_password) if config.vlc_password else None
+    url = f"{vlc_base_url(config)}{path}"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, auth=auth) as client:
+        return await client.get(url, params=params)
+
+
+async def proxy_vlc_request(path: str, *, params: dict[str, Any] | None = None) -> Any:
+    try:
+        response = await raw_vlc_request(path, params=params)
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"Brak polaczenia z VLC: {exc}") from exc
+
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail={"vlc_status": response.status_code, "body": response.text})
     return response_payload(response)
 
 
@@ -353,6 +404,118 @@ def normalize_playlists(raw: Any) -> list[dict[str, Any]]:
     return playlists
 
 
+def vlc_meta(raw: dict[str, Any]) -> dict[str, Any]:
+    information = raw.get("information", {})
+    if not isinstance(information, dict):
+        return {}
+    category = information.get("category", {})
+    if not isinstance(category, dict):
+        return {}
+    meta = category.get("meta", {})
+    return meta if isinstance(meta, dict) else {}
+
+
+def normalize_vlc_status(raw: Any) -> dict[str, Any]:
+    source = raw if isinstance(raw, dict) else {}
+    meta = vlc_meta(source)
+    raw_volume = pick(source, "volume", default=0)
+    try:
+        # VLC zwraca glosnosc w skali, w ktorej 256 oznacza 100%.
+        volume = round(float(raw_volume) * 100 / VLC_NORMAL_VOLUME)
+    except (TypeError, ValueError):
+        volume = 0
+
+    current_id = pick(source, "currentplid", "currentplId", default=None)
+    title = pick(meta, "title", "filename", default=pick(source, "title", default="Brak aktywnego utworu"))
+    artist = pick(meta, "artist", "album_artist", default="")
+    playing_track = None
+    if current_id is not None or title != "Brak aktywnego utworu":
+        playing_track = {
+            "id": "" if current_id is None else str(current_id),
+            "playlist_id": VLC_PLAYLIST_ID,
+            "position": None,
+            "title": str(title),
+            "artist": str(artist),
+            "duration": pick(source, "length", default=0),
+            "state": pick(source, "state", default=""),
+            "raw": source,
+        }
+
+    return {
+        "connected": True,
+        "title": str(title),
+        "artist": str(artist),
+        "status": str(pick(source, "state", default="")),
+        "playing": str(pick(source, "state", default="")).lower() == "playing",
+        "volume": max(0, min(100, volume)),
+        "position": pick(source, "time", default=0),
+        "duration": pick(source, "length", default=0),
+        "muted": False,
+        "playing_track": playing_track,
+        "focus_track": None,
+        "next_track": None,
+        "playing_playlist": {"id": VLC_PLAYLIST_ID, "name": "VLC Playlist", "state": "active", "track_count": 0, "duration": 0, "raw": {}},
+        "focus_playlist": None,
+        "playlist_count": 1,
+        "auto_jump": False,
+        "repeat": bool_from_state(pick(source, "repeat", default=False)),
+        "shuffle": bool_from_state(pick(source, "random", default=False)),
+        "capabilities": {"focus": False, "mute": False, "playlist_selection": False},
+        "raw": raw,
+    }
+
+
+def collect_vlc_tracks(raw: Any) -> list[dict[str, Any]]:
+    """Rozwija drzewo playlisty VLC do listy elementow odtwarzalnych."""
+    source = raw if isinstance(raw, dict) else {}
+    tracks: list[dict[str, Any]] = []
+
+    def visit(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        children = node.get("children", [])
+        if isinstance(children, list) and children:
+            for child in children:
+                visit(child)
+            return
+
+        track_id = node.get("id")
+        if track_id in (None, ""):
+            return
+        meta = node.get("meta", {})
+        if not isinstance(meta, dict):
+            meta = {}
+        title = pick(meta, "title", default=pick(node, "name", "title", default=f"Utwor {len(tracks) + 1}"))
+        artist = pick(meta, "artist", "album_artist", default="")
+        tracks.append(
+            {
+                "id": str(track_id),
+                "playlist_id": VLC_PLAYLIST_ID,
+                "position": len(tracks) + 1,
+                "title": str(title),
+                "artist": str(artist),
+                "duration": pick(node, "duration", default=0),
+                "state": "",
+                "raw": node,
+            }
+        )
+
+    visit(source)
+    return tracks
+
+
+async def vlc_playlist_tracks() -> tuple[list[dict[str, Any]], Any]:
+    raw = await proxy_vlc_request("/requests/playlist.json")
+    return collect_vlc_tracks(raw), raw
+
+
+async def vlc_command(command: str, value: Any | None = None) -> Any:
+    params: dict[str, Any] = {"command": command}
+    if value is not None:
+        params["val"] = value
+    return await proxy_vlc_request("/requests/status.json", params=params)
+
+
 @app.get("/")
 async def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
@@ -382,7 +545,7 @@ async def app_config() -> dict[str, Any]:
         "configured": config is not None,
         "app_full_name": APP_FULL_NAME,
         "app_ui_name": APP_UI_NAME,
-        "config": config.model_dump() if config else AppConfig().model_dump(),
+        "config": config_for_client(config) if config else config_for_client(AppConfig()),
         "logo_available": logo_path is not None,
         "logo_url": "/api/app/logo" if logo_path is not None else "",
         "platform": platform.system(),
@@ -391,27 +554,38 @@ async def app_config() -> dict[str, Any]:
 
 @app.put("/api/app/config")
 async def update_app_config(payload: SetupPayload) -> dict[str, Any]:
+    current = read_config()
+    # Puste pole hasla w ustawieniach oznacza "pozostaw bez zmian". Haslo
+    # nigdy nie jest odczytywane przez frontend, wiec nie moze zostac tam uzupelnione.
+    if "vlc_password" not in payload.model_fields_set and current is not None:
+        payload = payload.model_copy(update={"vlc_password": current.vlc_password})
     write_config(payload)
-    return {"ok": True, "configured": True, "config": payload.model_dump()}
+    return {"ok": True, "configured": True, "config": config_for_client(payload)}
 
 
 @app.post("/api/setup")
 async def setup(payload: SetupPayload) -> dict[str, Any]:
     write_config(payload)
-    return {"ok": True, "configured": True, "config": payload.model_dump()}
+    return {"ok": True, "configured": True, "config": config_for_client(payload)}
 
 
 @app.get("/api/player/status")
 async def player_status() -> dict[str, Any]:
+    config = require_config()
     try:
+        if is_vlc(config):
+            raw = await proxy_vlc_request("/requests/status.json")
+            return normalize_vlc_status(raw)
         raw = await proxy_aimp_request("GET", "/api/player/status")
-        return normalize_status(raw)
+        result = normalize_status(raw)
+        result["capabilities"] = {"focus": True, "mute": True, "playlist_selection": True}
+        return result
     except HTTPException as exc:
         if exc.status_code == 428:
             raise
         return {
             "connected": False,
-            "title": "AIMP niedostepny",
+            "title": "VLC niedostepny" if is_vlc(config) else "AIMP niedostepny",
             "artist": "",
             "status": "offline",
             "playing": False,
@@ -424,6 +598,11 @@ async def player_status() -> dict[str, Any]:
             "next_track": None,
             "playing_playlist": None,
             "focus_playlist": None,
+            "capabilities": {
+                "focus": not is_vlc(config),
+                "mute": not is_vlc(config),
+                "playlist_selection": not is_vlc(config),
+            },
             "error": exc.detail,
         }
 
@@ -432,6 +611,9 @@ async def player_status() -> dict[str, Any]:
 async def player_skip(direction: str) -> dict[str, Any]:
     if direction not in {"next", "prev"}:
         raise HTTPException(status_code=404, detail="Nieznany kierunek przeskoku.")
+    if is_vlc(require_config()):
+        raw = await vlc_command("pl_next" if direction == "next" else "pl_previous")
+        return {"ok": True, "direction": direction, "vlc": raw}
     focus = await proxy_aimp_request("POST", f"/api/focus/track/{direction}")
     played = await proxy_aimp_request("POST", "/api/focus/play")
     return {"ok": True, "direction": direction, "focus": focus, "aimp": played}
@@ -442,18 +624,45 @@ async def player_command(command: str) -> dict[str, Any]:
     allowed = {"play", "pause", "stop", "next", "prev", "mute"}
     if command not in allowed:
         raise HTTPException(status_code=404, detail="Nieznana komenda odtwarzacza.")
+    config = require_config()
+    if is_vlc(config):
+        if command == "mute":
+            raise HTTPException(status_code=409, detail="VLC HTTP API nie udostepnia bezpiecznego przelacznika wyciszenia.")
+        vlc_commands = {"pause": "pl_forcepause", "stop": "pl_stop", "next": "pl_next", "prev": "pl_previous"}
+        if command == "play":
+            status = await proxy_vlc_request("/requests/status.json")
+            state = str(pick(status, "state", default="")).lower() if isinstance(status, dict) else ""
+            if state == "paused":
+                raw = await vlc_command("pl_forceresume")
+            elif state == "stopped":
+                # pl_pause uruchamia aktualny element lub pierwszy element playlisty,
+                # gdy VLC nie ma jeszcze aktywnego utworu.
+                raw = await vlc_command("pl_pause")
+            else:
+                raw = await vlc_command("pl_play")
+        else:
+            raw = await vlc_command(vlc_commands[command])
+        return {"ok": True, "command": command, "vlc": raw}
     raw = await proxy_aimp_request("POST", f"/api/player/{command}")
     return {"ok": True, "command": command, "aimp": raw}
 
 
 @app.put("/api/player/volume")
 async def player_volume(volume: int = Query(..., ge=0, le=100)) -> dict[str, Any]:
+    if is_vlc(require_config()):
+        # Bezposrednia wartosc skali VLC dziala takze w wersjach, ktore
+        # nie interpretuja poprawnie procentowego wariantu parametru val.
+        vlc_volume = round(volume * VLC_NORMAL_VOLUME / 100)
+        raw = await vlc_command("volume", vlc_volume)
+        return {"ok": True, "volume": volume, "vlc": raw}
     raw = await proxy_aimp_request("PUT", "/api/player/volume", params={"volume": volume})
     return {"ok": True, "volume": volume, "aimp": raw}
 
 
 @app.get("/api/focus")
 async def focus_status() -> dict[str, Any]:
+    if is_vlc(require_config()):
+        raise HTTPException(status_code=409, detail="VLC nie obsluguje fokusa playlisty.")
     raw = await proxy_aimp_request("GET", "/api/focus")
     source = raw.get("data", raw) if isinstance(raw, dict) else raw
     if not isinstance(source, dict):
@@ -470,6 +679,8 @@ async def focus_status() -> dict[str, Any]:
 async def focus_track(direction: str) -> dict[str, Any]:
     if direction not in {"next", "prev"}:
         raise HTTPException(status_code=404, detail="Nieznany kierunek fokusa.")
+    if is_vlc(require_config()):
+        raise HTTPException(status_code=409, detail="VLC nie obsluguje fokusa utworu.")
     raw = await proxy_aimp_request("POST", f"/api/focus/track/{direction}")
     return {"ok": True, "direction": direction, "aimp": raw}
 
@@ -478,24 +689,36 @@ async def focus_track(direction: str) -> dict[str, Any]:
 async def focus_playlist(direction: str) -> dict[str, Any]:
     if direction not in {"next", "prev"}:
         raise HTTPException(status_code=404, detail="Nieznany kierunek playlisty.")
+    if is_vlc(require_config()):
+        raise HTTPException(status_code=409, detail="VLC nie obsluguje fokusa playlisty.")
     raw = await proxy_aimp_request("POST", f"/api/focus/playlist/{direction}")
     return {"ok": True, "direction": direction, "aimp": raw}
 
 
 @app.post("/api/focus/play")
 async def focus_play() -> dict[str, Any]:
+    if is_vlc(require_config()):
+        raise HTTPException(status_code=409, detail="VLC nie obsluguje odtwarzania fokusa.")
     raw = await proxy_aimp_request("POST", "/api/focus/play")
     return {"ok": True, "aimp": raw}
 
 
 @app.get("/api/playlists")
 async def playlists() -> dict[str, Any]:
+    if is_vlc(require_config()):
+        tracks, raw = await vlc_playlist_tracks()
+        playlist = {"id": VLC_PLAYLIST_ID, "aimp_id": "", "name": "VLC Playlist", "state": "active", "track_count": len(tracks), "duration": 0, "raw": {}}
+        return {"ok": True, "playlists": [playlist], "raw": raw}
     raw = await proxy_aimp_request("GET", "/api/playlists")
     return {"ok": True, "playlists": normalize_playlists(raw), "raw": raw}
 
 
 @app.get("/api/playlists/{playlist_id}")
 async def playlist_details(playlist_id: str) -> dict[str, Any]:
+    if is_vlc(require_config()):
+        tracks, raw = await vlc_playlist_tracks()
+        playlist = {"id": VLC_PLAYLIST_ID, "aimp_id": "", "name": "VLC Playlist", "state": "active", "track_count": len(tracks), "duration": 0, "raw": {}}
+        return {"ok": True, "playlist": playlist, "raw": raw}
     raw = await proxy_aimp_request("GET", f"/api/playlists/{playlist_id}")
     return {"ok": True, "playlist": normalize_playlist(raw), "raw": raw}
 
@@ -504,6 +727,14 @@ async def playlist_details(playlist_id: str) -> dict[str, Any]:
 async def playlist_action(playlist_id: str, action: str) -> dict[str, Any]:
     if action not in {"play", "resume", "select"}:
         raise HTTPException(status_code=404, detail="Nieznana akcja playlisty.")
+    if is_vlc(require_config()):
+        if action == "select":
+            return {"ok": True, "playlist_id": VLC_PLAYLIST_ID, "action": action, "vlc": None}
+        if action == "play":
+            raw = await vlc_command("pl_play")
+            return {"ok": True, "playlist_id": VLC_PLAYLIST_ID, "action": action, "vlc": raw}
+        raw = await vlc_command("pl_forceresume")
+        return {"ok": True, "playlist_id": VLC_PLAYLIST_ID, "action": action, "vlc": raw}
     raw = await proxy_aimp_request("POST", f"/api/playlists/{playlist_id}/{action}")
     return {"ok": True, "playlist_id": playlist_id, "action": action, "aimp": raw}
 
@@ -511,6 +742,14 @@ async def playlist_action(playlist_id: str, action: str) -> dict[str, Any]:
 @app.get("/api/playlists/{playlist_id}/tracks")
 async def playlist_tracks(playlist_id: str) -> dict[str, Any]:
     config = require_config()
+    if is_vlc(config):
+        try:
+            tracks, raw = await vlc_playlist_tracks()
+            return {"ok": True, "playlist_id": VLC_PLAYLIST_ID, "tracks": tracks, "raw": raw}
+        except HTTPException as exc:
+            if exc.status_code == 428:
+                raise
+            return {"ok": False, "playlist_id": VLC_PLAYLIST_ID, "tracks": [], "error": exc.detail}
     resolved_playlist_id = config.default_playlist_id if playlist_id == "current" else playlist_id
     try:
         raw = await proxy_aimp_request("GET", f"/api/playlists/{resolved_playlist_id}/tracks")
@@ -525,6 +764,11 @@ async def playlist_tracks(playlist_id: str) -> dict[str, Any]:
 async def playlist_track_action(playlist_id: str, track_id: str, action: str) -> dict[str, Any]:
     if action not in {"play", "select"}:
         raise HTTPException(status_code=404, detail="Nieznana akcja utworu.")
+    if is_vlc(require_config()):
+        if action == "select":
+            raise HTTPException(status_code=409, detail="VLC nie obsluguje wyboru fokusa utworu.")
+        raw = await proxy_vlc_request("/requests/status.json", params={"command": "pl_play", "id": track_id})
+        return {"ok": True, "playlist_id": VLC_PLAYLIST_ID, "track_id": track_id, "action": action, "vlc": raw}
     raw = await proxy_aimp_request("POST", f"/api/playlists/{playlist_id}/tracks/{track_id}/{action}")
     return {"ok": True, "playlist_id": playlist_id, "track_id": track_id, "action": action, "aimp": raw}
 
@@ -532,6 +776,9 @@ async def playlist_track_action(playlist_id: str, track_id: str, action: str) ->
 @app.post("/api/tracks/{track_id}/play")
 async def play_track(track_id: str, playlist_id: str = Query("current")) -> dict[str, Any]:
     config = require_config()
+    if is_vlc(config):
+        raw = await proxy_vlc_request("/requests/status.json", params={"command": "pl_play", "id": track_id})
+        return {"ok": True, "playlist_id": VLC_PLAYLIST_ID, "track_id": track_id, "action": "play", "vlc": raw}
     resolved_playlist_id = config.default_playlist_id if playlist_id == "current" else playlist_id
     raw = await proxy_aimp_request("POST", f"/api/playlists/{resolved_playlist_id}/tracks/{track_id}/play")
     return {"ok": True, "playlist_id": resolved_playlist_id, "track_id": track_id, "action": "play", "aimp": raw}

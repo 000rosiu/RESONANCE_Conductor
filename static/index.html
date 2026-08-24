@@ -22,7 +22,7 @@
     <section class="setup-panel">
       <p class="eyebrow">VIMLworks</p>
       <h1>RESONANCE Conductor</h1>
-      <p class="lead" data-i18n="setupLead">First local AIMP connection setup.</p>
+      <p class="lead" data-i18n="setupLead">First local player connection setup.</p>
       <form id="setupForm" class="setup-form">
         <label><span data-i18n="language">Language</span>
           <select name="language" class="language-select">
@@ -32,28 +32,40 @@
         </label>
         <label><span data-i18n="connectionType">Connection type</span>
           <select name="connection_type">
-            <option>AIMP (Direct HTTP API)</option>
+            <option value="AIMP (Direct HTTP API)">AIMP (Direct HTTP API)</option>
+            <option value="VLC (HTTP API)">VLC (HTTP API)</option>
           </select>
         </label>
-        <div class="form-grid">
+        <div class="form-grid" data-connection-fields="aimp">
           <label><span data-i18n="aimpIp">AIMP server IP</span>
-            <input name="aimp_ip" value="127.0.0.1" autocomplete="off" required>
+            <input name="aimp_ip" value="127.0.0.1" autocomplete="off">
           </label>
           <label><span data-i18n="port">Port</span>
-            <input name="aimp_port" type="number" min="1" max="65535" value="19122" required>
+            <input name="aimp_port" type="number" min="1" max="65535" value="19122">
           </label>
         </div>
+        <div class="form-grid" data-connection-fields="vlc">
+          <label><span data-i18n="vlcIp">VLC server IP</span>
+            <input name="vlc_ip" value="127.0.0.1" autocomplete="off">
+          </label>
+          <label><span data-i18n="vlcPort">VLC HTTP port</span>
+            <input name="vlc_port" type="number" min="1" max="65535" value="8080">
+          </label>
+        </div>
+        <label data-connection-fields="vlc"><span data-i18n="vlcPassword">VLC HTTP password</span>
+          <input name="vlc_password" type="password" autocomplete="new-password" data-i18n-placeholder="vlcPasswordPlaceholder" placeholder="Leave empty if not configured">
+        </label>
         <label><span data-i18n="teamName">Team name</span>
-          <input name="custom_management_name" value="Grupa Techniczna Audio" autocomplete="off">
+          <input name="custom_management_name" value="Your branding" autocomplete="off">
         </label>
         <label><span data-i18n="logoPath">Local logo / watermark path</span>
-          <input name="custom_logo_url" data-i18n-placeholder="logoPlaceholder" placeholder="audio_drzewniak1.png or /static/logo.png" autocomplete="off">
+          <input name="custom_logo_url" data-i18n-placeholder="logoPlaceholder" placeholder="/static/logo.png" autocomplete="off">
         </label>
         <div class="form-grid">
           <label><span data-i18n="accentColor">Accent color</span>
             <input name="theme_color" type="color" value="#1fbf75">
           </label>
-          <label><span data-i18n="defaultPlaylistId">Default playlist ID</span>
+          <label data-connection-fields="aimp"><span data-i18n="defaultPlaylistId">Default playlist ID</span>
             <input name="default_playlist_id" value="0" autocomplete="off">
           </label>
         </div>
@@ -93,7 +105,7 @@
     </section>
 
     <section class="status-grid" aria-label="Status AIMP">
-      <article class="status-card">
+      <article class="status-card" data-feature="focus">
         <p data-i18n="focus">Focus</p>
         <strong id="focusTitle">No data</strong>
         <span id="focusMeta">-</span>
@@ -115,10 +127,10 @@
       <button id="playPauseBtn" class="control-button primary" type="button"><span>PLAY</span></button>
       <button id="stopBtn" class="control-button danger" type="button"><span>STOP</span></button>
       <button id="nextNowBtn" class="control-button secondary" type="button"><span data-i18n="nextNow">NEXT NOW</span></button>
-      <button id="muteBtn" class="control-button secondary" type="button"><span>MUTE</span></button>
+      <button id="muteBtn" class="control-button secondary" type="button" data-feature="mute"><span>MUTE</span></button>
     </section>
 
-    <section class="focus-controls" data-i18n-aria-label="focusNavigation" aria-label="Focus navigation">
+    <section class="focus-controls" data-feature="focus" data-i18n-aria-label="focusNavigation" aria-label="Focus navigation">
       <button id="focusPrevBtn" class="mini-button" type="button">FOCUS PREV</button>
       <button id="focusPlayBtn" class="mini-button strong" type="button" data-i18n="playFocus">PLAY FOCUS</button>
       <button id="focusNextBtn" class="mini-button" type="button">FOCUS NEXT</button>
@@ -167,28 +179,40 @@
         </label>
         <label><span data-i18n="connectionType">Connection type</span>
           <select name="connection_type">
-            <option>AIMP (Direct HTTP API)</option>
+            <option value="AIMP (Direct HTTP API)">AIMP (Direct HTTP API)</option>
+            <option value="VLC (HTTP API)">VLC (HTTP API)</option>
           </select>
         </label>
-        <div class="form-grid">
+        <div class="form-grid" data-connection-fields="aimp">
           <label><span data-i18n="aimpIp">AIMP server IP</span>
-            <input name="aimp_ip" autocomplete="off" required>
+            <input name="aimp_ip" autocomplete="off">
           </label>
           <label><span data-i18n="port">Port</span>
-            <input name="aimp_port" type="number" min="1" max="65535" required>
+            <input name="aimp_port" type="number" min="1" max="65535">
           </label>
         </div>
+        <div class="form-grid" data-connection-fields="vlc">
+          <label><span data-i18n="vlcIp">VLC server IP</span>
+            <input name="vlc_ip" autocomplete="off">
+          </label>
+          <label><span data-i18n="vlcPort">VLC HTTP port</span>
+            <input name="vlc_port" type="number" min="1" max="65535">
+          </label>
+        </div>
+        <label data-connection-fields="vlc"><span data-i18n="vlcPassword">VLC HTTP password</span>
+          <input name="vlc_password" type="password" autocomplete="new-password" data-i18n-placeholder="vlcPasswordPlaceholder" placeholder="Leave empty to keep the current password">
+        </label>
         <label><span data-i18n="teamName">Team name</span>
           <input name="custom_management_name" autocomplete="off">
         </label>
         <label><span data-i18n="logoPath">Local logo / watermark path</span>
-          <input name="custom_logo_url" data-i18n-placeholder="logoPlaceholder" placeholder="audio_drzewniak1.png or /static/logo.png" autocomplete="off">
+          <input name="custom_logo_url" data-i18n-placeholder="logoPlaceholder" placeholder="for example /static/logo.png" autocomplete="off">
         </label>
         <div class="form-grid">
           <label><span data-i18n="accentColor">Accent color</span>
             <input name="theme_color" type="color">
           </label>
-          <label><span data-i18n="defaultPlaylistId">Default playlist ID</span>
+          <label data-connection-fields="aimp"><span data-i18n="defaultPlaylistId">Default playlist ID</span>
             <input name="default_playlist_id" autocomplete="off">
           </label>
         </div>

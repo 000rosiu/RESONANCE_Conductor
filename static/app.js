@@ -9,6 +9,7 @@ const state = {
   tracks: [],
   selectedPlaylistId: "0",
   language: "en",
+  capabilities: { focus: true, mute: true, playlist_selection: true },
   statusTimer: null,
   volumeTimer: null,
 };
@@ -17,14 +18,18 @@ const $ = (id) => document.getElementById(id);
 
 const i18n = {
   en: {
-    setupLead: "First local AIMP connection setup.",
+    setupLead: "First local player connection setup.",
     language: "Language",
     connectionType: "Connection type",
     aimpIp: "AIMP server IP",
+    vlcIp: "VLC server IP",
+    vlcPort: "VLC HTTP port",
+    vlcPassword: "VLC HTTP password",
+    vlcPasswordPlaceholder: "Leave empty if not configured",
     port: "Port",
     teamName: "Team name",
     logoPath: "Local logo / watermark path",
-    logoPlaceholder: "audio_drzewniak1.png or /static/logo.png",
+    logoPlaceholder: "for example /static/logo.png",
     accentColor: "Accent color",
     defaultPlaylistId: "Default playlist ID",
     saveAndStart: "Save and start",
@@ -61,13 +66,13 @@ const i18n = {
     aimpOffline: "AIMP: offline",
     aimpError: "AIMP: error",
     aimpUnavailable: "AIMP unavailable",
-    commandFailed: "AIMP: command failed",
-    skipFailed: "AIMP: skip failed",
-    focusFailed: "AIMP: focus failed",
-    focusPlayFailed: "AIMP: focus play failed",
-    volumeFailed: "AIMP: volume failed",
-    playlistChoiceFailed: "AIMP: playlist selection failed",
-    trackFailed: "AIMP: track failed",
+    commandFailed: "command failed",
+    skipFailed: "skip failed",
+    focusFailed: "focus failed",
+    focusPlayFailed: "focus play failed",
+    volumeFailed: "volume update failed",
+    playlistChoiceFailed: "playlist selection failed",
+    trackFailed: "track command failed",
     loadingDots: "Loading...",
     noPlaylists: "No playlists",
     noTracks: "No tracks",
@@ -80,16 +85,25 @@ const i18n = {
     active: "active",
     startingQuickSelect: "Starting from quick select",
     backendConfigFailed: "Could not load backend configuration.",
+    checking: "checking",
+    connected: "connected",
+    offline: "offline",
+    error: "error",
+    playerUnavailable: "Player unavailable",
   },
   pl: {
-    setupLead: "Pierwsza konfiguracja lokalnego polaczenia z AIMP.",
+    setupLead: "Pierwsza konfiguracja lokalnego polaczenia z odtwarzaczem.",
     language: "Język",
     connectionType: "Rodzaj polaczenia",
     aimpIp: "IP serwera AIMP",
+    vlcIp: "IP serwera VLC",
+    vlcPort: "Port HTTP VLC",
+    vlcPassword: "Haslo HTTP VLC",
+    vlcPasswordPlaceholder: "Pozostaw puste, jezeli nie ustawiono",
     port: "Port",
-    teamName: "Nazwa zespolu",
+    teamName: "Team",
     logoPath: "Lokalna sciezka logo / watermark",
-    logoPlaceholder: "audio_drzewniak1.png albo /static/logo.png",
+    logoPlaceholder: "np. /static/logo.png",
     accentColor: "Kolor akcentu",
     defaultPlaylistId: "ID domyslnej playlisty",
     saveAndStart: "Zapisz i uruchom",
@@ -126,13 +140,13 @@ const i18n = {
     aimpOffline: "AIMP: offline",
     aimpError: "AIMP: blad",
     aimpUnavailable: "AIMP niedostepny",
-    commandFailed: "AIMP: komenda nieudana",
-    skipFailed: "AIMP: przeskok nieudany",
-    focusFailed: "AIMP: fokus nieudany",
-    focusPlayFailed: "AIMP: focus play nieudany",
-    volumeFailed: "AIMP: glosnosc nieudana",
-    playlistChoiceFailed: "AIMP: wybor playlisty nieudany",
-    trackFailed: "AIMP: utwor nieudany",
+    commandFailed: "komenda nieudana",
+    skipFailed: "przeskok nieudany",
+    focusFailed: "fokus nieudany",
+    focusPlayFailed: "odtworzenie fokusa nieudane",
+    volumeFailed: "zmiana glosnosci nieudana",
+    playlistChoiceFailed: "wybor playlisty nieudany",
+    trackFailed: "komenda utworu nieudana",
     loadingDots: "Ladowanie...",
     noPlaylists: "Brak playlist",
     noTracks: "Brak utworow",
@@ -145,6 +159,11 @@ const i18n = {
     active: "aktywny",
     startingQuickSelect: "Uruchamianie z szybkiego wyboru",
     backendConfigFailed: "Nie mozna uruchomic konfiguracji backendu.",
+    checking: "sprawdzanie",
+    connected: "polaczono",
+    offline: "offline",
+    error: "blad",
+    playerUnavailable: "Odtwarzacz niedostepny",
   },
 };
 
@@ -171,7 +190,7 @@ function applyLanguage(language) {
     select.value = state.language;
   });
   if (!state.status) {
-    $("connectionText").textContent = t("aimpChecking");
+    $("connectionText").textContent = connectionText("checking");
   }
 }
 
@@ -226,20 +245,46 @@ function applyConfig(config) {
   const logo = (config.custom_logo_url || "").trim();
   const logoUrl = logo ? `/api/app/logo?v=${Date.now()}` : "";
   $("watermark").style.backgroundImage = logoUrl ? `url("${logoUrl}")` : "none";
+  document.querySelectorAll("#setupForm, #settingsForm").forEach((form) => updateConnectionFields(form));
+}
+
+function isVlcConnection(config = state.config) {
+  return config?.connection_type === "VLC (HTTP API)";
+}
+
+function playerName() {
+  return isVlcConnection() ? "VLC" : "AIMP";
+}
+
+function connectionText(status) {
+  return `${playerName()}: ${t(status)}`;
+}
+
+function updateConnectionFields(form) {
+  if (!form?.elements?.connection_type) return;
+  const selected = form.elements.connection_type.value === "VLC (HTTP API)" ? "vlc" : "aimp";
+  form.querySelectorAll("[data-connection-fields]").forEach((element) => {
+    element.classList.toggle("hidden", element.dataset.connectionFields !== selected);
+  });
 }
 
 function configPayloadFromForm(form) {
   const data = new FormData(form);
-  return {
+  const payload = {
     connection_type: String(data.get("connection_type")),
     language: String(data.get("language") || state.language || "en"),
     aimp_ip: String(data.get("aimp_ip") || "127.0.0.1").trim(),
     aimp_port: Number(data.get("aimp_port") || 19122),
+    vlc_ip: String(data.get("vlc_ip") || "127.0.0.1").trim(),
+    vlc_port: Number(data.get("vlc_port") || 8080),
     custom_management_name: String(data.get("custom_management_name") || "").trim(),
     custom_logo_url: String(data.get("custom_logo_url") || "").trim(),
     theme_color: String(data.get("theme_color") || "#1fbf75"),
     default_playlist_id: String(data.get("default_playlist_id") || "0").trim(),
   };
+  const vlcPassword = String(data.get("vlc_password") || "");
+  if (vlcPassword) payload.vlc_password = vlcPassword;
+  return payload;
 }
 
 function fillConfigForm(form, config) {
@@ -247,10 +292,14 @@ function fillConfigForm(form, config) {
   form.elements.language.value = config.language || state.language || "en";
   form.elements.aimp_ip.value = config.aimp_ip || "127.0.0.1";
   form.elements.aimp_port.value = config.aimp_port || 19122;
+  form.elements.vlc_ip.value = config.vlc_ip || "127.0.0.1";
+  form.elements.vlc_port.value = config.vlc_port || 8080;
+  form.elements.vlc_password.value = "";
   form.elements.custom_management_name.value = config.custom_management_name || "";
   form.elements.custom_logo_url.value = config.custom_logo_url || "";
   form.elements.theme_color.value = config.theme_color || "#1fbf75";
   form.elements.default_playlist_id.value = config.default_playlist_id || "0";
+  updateConnectionFields(form);
 }
 
 function openSettings() {
@@ -268,6 +317,16 @@ function setConnection(ok, text) {
   $("statusDot").classList.toggle("online", ok);
   $("statusDot").classList.toggle("offline", !ok);
   $("connectionText").textContent = text;
+}
+
+function applyPlayerCapabilities(capabilities = {}) {
+  state.capabilities = { ...state.capabilities, ...capabilities };
+  document.querySelectorAll("[data-feature='focus']").forEach((element) => {
+    element.classList.toggle("hidden", state.capabilities.focus === false);
+  });
+  document.querySelectorAll("[data-feature='mute']").forEach((element) => {
+    element.classList.toggle("hidden", state.capabilities.mute === false);
+  });
 }
 
 function trackText(track, fallback = t("noData")) {
@@ -370,7 +429,7 @@ function updateStatusPanels(data) {
     "nextTitle",
     "nextMeta",
     trackText(nextTrack),
-    nextTrack?.duration ? formatDuration(nextTrack.duration) : "AIMP next_track"
+    nextTrack?.duration ? formatDuration(nextTrack.duration) : t("noData")
   );
   setSmallPanel(
     "loadedPlaylistName",
@@ -391,8 +450,9 @@ async function pollStatus() {
   try {
     const data = await api("/api/player/status");
     state.status = data;
+    applyPlayerCapabilities(data.capabilities);
     if (data.connected) {
-      setConnection(true, t("aimpConnected"));
+      setConnection(true, connectionText("connected"));
       setVolume(data.volume);
       state.playing = Boolean(data.playing);
       $("playPauseBtn").querySelector("span").textContent = state.playing ? "PAUSE" : "PLAY";
@@ -401,14 +461,15 @@ async function pollStatus() {
       renderHighlights();
       renderQueue();
     } else {
-      setConnection(false, t("aimpOffline"));
-      setTrack(data.title || t("aimpUnavailable"), "");
+      setConnection(false, connectionText("offline"));
+      // Tekst offline zwraca backend, ale jezyk interfejsu wybiera przegladarka.
+      setTrack(t("playerUnavailable"), "");
       state.playing = false;
       $("playPauseBtn").querySelector("span").textContent = "PLAY";
     }
   } catch {
-    setConnection(false, t("aimpError"));
-    setTrack(t("aimpUnavailable"), "");
+    setConnection(false, connectionText("error"));
+    setTrack(t("playerUnavailable"), "");
     state.playing = false;
     $("playPauseBtn").querySelector("span").textContent = "PLAY";
   }
@@ -419,7 +480,7 @@ async function sendCommand(command) {
     await api(`/api/player/${command}`, { method: "POST" });
     await pollStatus();
   } catch {
-    setConnection(false, t("commandFailed"));
+    setConnection(false, `${playerName()}: ${t("commandFailed")}`);
   }
 }
 
@@ -428,7 +489,7 @@ async function skipNow(direction) {
     await api(`/api/player/skip/${direction}`, { method: "POST" });
     await refreshAll();
   } catch {
-    setConnection(false, t("skipFailed"));
+    setConnection(false, `${playerName()}: ${t("skipFailed")}`);
   }
 }
 
@@ -437,7 +498,7 @@ async function moveFocus(direction) {
     await api(`/api/focus/track/${direction}`, { method: "POST" });
     await pollStatus();
   } catch {
-    setConnection(false, t("focusFailed"));
+    setConnection(false, `${playerName()}: ${t("focusFailed")}`);
   }
 }
 
@@ -446,7 +507,7 @@ async function playFocus() {
     await api("/api/focus/play", { method: "POST" });
     await refreshAll();
   } catch {
-    setConnection(false, t("focusPlayFailed"));
+    setConnection(false, `${playerName()}: ${t("focusPlayFailed")}`);
   }
 }
 
@@ -457,7 +518,7 @@ function scheduleVolume(value) {
     try {
       await api(`/api/player/volume?volume=${encodeURIComponent(value)}`, { method: "PUT" });
     } catch {
-      setConnection(false, t("volumeFailed"));
+      setConnection(false, `${playerName()}: ${t("volumeFailed")}`);
     }
   }, 120);
 }
@@ -495,10 +556,12 @@ async function loadPlaylists() {
 async function selectPlaylist(playlistId) {
   if (!playlistId) return;
   state.selectedPlaylistId = String(playlistId);
-  try {
-    await api(`/api/playlists/${encodeURIComponent(playlistId)}/select`, { method: "POST" });
-  } catch {
-    setConnection(false, t("playlistChoiceFailed"));
+  if (state.capabilities.playlist_selection !== false) {
+    try {
+      await api(`/api/playlists/${encodeURIComponent(playlistId)}/select`, { method: "POST" });
+    } catch {
+      setConnection(false, `${playerName()}: ${t("playlistChoiceFailed")}`);
+    }
   }
   await loadPlaylistTracks(playlistId);
   await pollStatus();
@@ -592,7 +655,7 @@ async function playTrack(track) {
     );
     await refreshAll();
   } catch {
-    setConnection(false, t("trackFailed"));
+    setConnection(false, `${playerName()}: ${t("trackFailed")}`);
   }
 }
 
@@ -616,6 +679,9 @@ function bindControls() {
   $("setupForm").addEventListener("submit", saveSetup);
   document.querySelectorAll(".language-select").forEach((select) => {
     select.addEventListener("change", (event) => applyLanguage(event.target.value));
+  });
+  document.querySelectorAll("select[name='connection_type']").forEach((select) => {
+    select.addEventListener("change", (event) => updateConnectionFields(event.target.form));
   });
   $("settingsBtn").addEventListener("click", openSettings);
   $("closeSettingsBtn").addEventListener("click", closeSettings);
