@@ -1,7 +1,7 @@
 {
   "name": "VIMLworks RESONANCE Conductor",
   "short_name": "Conductor",
-  "description": "VIMLworks RESONANCE Conductor",
+  "description": "Local RESONANCE Conductor instance",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

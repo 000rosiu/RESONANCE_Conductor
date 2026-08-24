@@ -29,6 +29,7 @@ Windows:
 ```bat
 start.bat
 ```
+or use standalone .exe (from Releases)
 
 Linux:
 ```bash
@@ -53,8 +54,6 @@ If `config.json` does not exist, the app displays a setup wizard. Default AIMP s
 - AIMP port: `19122`
 - Type: `AIMP (Direct HTTP API)`
 
-When `VLC (HTTP API)` is selected, configure the VLC IP, HTTP port (default `8080`) and, if needed, the HTTP password. VLC's HTTP API does not provide AIMP's focus controls, so these controls are hidden in VLC mode.
-
 After saving, the wizard creates `config.json`. The file can be edited manually afterward, e.g.:
 ```json
 {
@@ -70,3 +69,11 @@ After saving, the wizard creates `config.json`. The file can be edited manually 
   "default_playlist_id": "0"
 }
 ```
+
+## Screenshots:
+
+<img width="1866" height="922" alt="c1s1" src="https://github.com/user-attachments/assets/79a3c6b6-ba21-4206-822f-4fd8018fc9d4" />
+
+<img width="1866" height="1057" alt="c1s2" src="https://github.com/user-attachments/assets/50dace46-3bbb-46b8-852c-dd830eb84905" />
+
+
