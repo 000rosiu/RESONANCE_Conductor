@@ -1,0 +1,11 @@
+# Build artifacts
+.build-venv/
+build/
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# User / machine specific config (contains local IPs and names)
+config.json

@@ -26,6 +26,8 @@ const i18n = {
     vlcPort: "VLC HTTP port",
     vlcPassword: "VLC HTTP password",
     vlcPasswordPlaceholder: "Leave empty if not configured",
+    foobarIp: "foobar2000 IP",
+    foobarPort: "beefweb port",
     port: "Port",
     teamName: "Team name",
     logoPath: "Local logo / watermark path",
@@ -100,6 +102,8 @@ const i18n = {
     vlcPort: "Port HTTP VLC",
     vlcPassword: "Haslo HTTP VLC",
     vlcPasswordPlaceholder: "Pozostaw puste, jezeli nie ustawiono",
+    foobarIp: "IP foobar2000",
+    foobarPort: "Port beefweb",
     port: "Port",
     teamName: "Team",
     logoPath: "Lokalna sciezka logo / watermark",
@@ -252,8 +256,14 @@ function isVlcConnection(config = state.config) {
   return config?.connection_type === "VLC (HTTP API)";
 }
 
+function isFoobarConnection(config = state.config) {
+  return config?.connection_type === "foobar2000 (beefweb)";
+}
+
 function playerName() {
-  return isVlcConnection() ? "VLC" : "AIMP";
+  if (isVlcConnection()) return "VLC";
+  if (isFoobarConnection()) return "foobar2000";
+  return "AIMP";
 }
 
 function connectionText(status) {
@@ -262,7 +272,10 @@ function connectionText(status) {
 
 function updateConnectionFields(form) {
   if (!form?.elements?.connection_type) return;
-  const selected = form.elements.connection_type.value === "VLC (HTTP API)" ? "vlc" : "aimp";
+  const val = form.elements.connection_type.value;
+  let selected = "aimp";
+  if (val === "VLC (HTTP API)") selected = "vlc";
+  else if (val === "foobar2000 (beefweb)") selected = "foobar";
   form.querySelectorAll("[data-connection-fields]").forEach((element) => {
     element.classList.toggle("hidden", element.dataset.connectionFields !== selected);
   });
@@ -277,6 +290,8 @@ function configPayloadFromForm(form) {
     aimp_port: Number(data.get("aimp_port") || 19122),
     vlc_ip: String(data.get("vlc_ip") || "127.0.0.1").trim(),
     vlc_port: Number(data.get("vlc_port") || 8080),
+    foobar_ip: String(data.get("foobar_ip") || "127.0.0.1").trim(),
+    foobar_port: Number(data.get("foobar_port") || 8880),
     custom_management_name: String(data.get("custom_management_name") || "").trim(),
     custom_logo_url: String(data.get("custom_logo_url") || "").trim(),
     theme_color: String(data.get("theme_color") || "#1fbf75"),
@@ -295,6 +310,8 @@ function fillConfigForm(form, config) {
   form.elements.vlc_ip.value = config.vlc_ip || "127.0.0.1";
   form.elements.vlc_port.value = config.vlc_port || 8080;
   form.elements.vlc_password.value = "";
+  form.elements.foobar_ip.value = config.foobar_ip || "127.0.0.1";
+  form.elements.foobar_port.value = config.foobar_port || 8880;
   form.elements.custom_management_name.value = config.custom_management_name || "";
   form.elements.custom_logo_url.value = config.custom_logo_url || "";
   form.elements.theme_color.value = config.theme_color || "#1fbf75";
@@ -462,7 +479,6 @@ async function pollStatus() {
       renderQueue();
     } else {
       setConnection(false, connectionText("offline"));
-      // Tekst offline zwraca backend, ale jezyk interfejsu wybiera przegladarka.
       setTrack(t("playerUnavailable"), "");
       state.playing = false;
       $("playPauseBtn").querySelector("span").textContent = "PLAY";

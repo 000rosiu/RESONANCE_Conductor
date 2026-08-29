@@ -1,27 +1,36 @@
 # VIMLworks RESONANCE Conductor
 
-Local FastAPI middleware + PWA for controlling AIMP and VLC through their HTTP APIs.
+Local FastAPI middleware + PWA for controlling AIMP, VLC and foobar2000 through their HTTP APIs.
 
 ## Requirements
 
-RESONANCE Conductor to use AIMP requires the "AIMP HTTP Remote Control" plugin to be installed:
+### AIMP
+
+Requires the **AIMP HTTP Remote Control** plugin:
 [AIMP-HTTP-Remote-Control-Server](https://github.com/slv-tech/AIMP-HTTP-Remote-Control-Server)
 
-For VLC, enable its HTTP interface and configure its HTTP password. The default VLC HTTP port is `8080`.
+Default port: `19122`
 
-### VLC: required HTTP interface configuration
+### VLC
 
-To use VLC from another device, enable the VLC web/HTTP interface, set its password in the Lua HTTP configuration, and allow the connecting device or network in VLC's `.hosts` file. Restart VLC after changing these files.
+Enable the VLC HTTP interface and set a password. Default port: `8080`.
 
-VLC blocks incoming connections from external devices by default. Allow only the address range you actually need:
+VLC blocks external connections by default. Edit the `.hosts` file to allow your network:
 
-- **Windows:** `C:\Program Files\VideoLAN\VLC\lua\http\.hosts` (or `C:\Program Files (x86)\VideoLAN\VLC\lua\http\.hosts`)
+- **Windows:** `C:\Program Files\VideoLAN\VLC\lua\http\.hosts`
 - **Linux:** `/usr/share/vlc/lua/http/.hosts`
 - **macOS:** `/Applications/VLC.app/Contents/MacOS/share/lua/http/.hosts`
 
-Open `.hosts` in a text editor (on Windows, run the editor as Administrator). Find the section for your network and remove the leading `#` from the appropriate line, for example `127.0.0.1` for local access or `192.168.0.0/16` for a home network. Save the file and restart VLC.
+Remove the `#` from the appropriate line (e.g. `192.168.0.0/16`), save and restart VLC.
 
-Do not enable a broader network range than necessary. The VLC password should also be entered in RESONANCE Conductor's VLC settings, where it is kept out of the browser response.
+### foobar2000
+
+Requires the **beefweb** plugin for foobar2000:
+[beefweb on GitHub](https://github.com/hyperblast/beefweb)
+
+Install the plugin in foobar2000, then enable it in **Preferences → Tools → beefweb**. Default port: `8880`.
+
+By default beefweb listens only on localhost. To allow access from other devices, set the allowed origins or bind address in the beefweb preferences.
 
 ## Getting Started
 
@@ -43,26 +52,27 @@ On Windows, run:
 build-exe.bat
 ```
 
-The script creates an isolated `.build-venv`, installs the build dependencies, and writes the result to `dist\Conductor.exe`. It uses `icon.ico` and preserves the metadata of the previous executable. The existing `Conductor.exe` in the project root is not overwritten.
+The script creates an isolated `.build-venv`, installs the build dependencies, and writes the result to `dist\Conductor.exe`.
+
+The executable's version metadata (CompanyName, ProductName, copyright, internal name, icon, etc.) is reused from the previous `Conductor.exe` build and kept in `version_info.txt`. To release a new version bump it in **both** `version_info.txt` and `main.py` (`FastAPI(version=...)`). Current version: `1.3.0`.
 
 Default panel address: `http://localhost:5000`. From a tablet, computer, or phone, go to the IP address of the computer running the middleware, e.g. `http://192.168.1.20:5000`.
 
 ## First-time Setup
 
-If `config.json` does not exist, the app displays a setup wizard. Default AIMP settings:
-- AIMP IP: `127.0.0.1`
-- AIMP port: `19122`
-- Type: `AIMP (Direct HTTP API)`
+If `config.json` does not exist, the app displays a setup wizard. Select the connection type and fill in the appropriate fields.
 
-After saving, the wizard creates `config.json`. The file can be edited manually afterward, e.g.:
+After saving, the wizard creates `config.json`. Example with foobar2000:
 ```json
 {
-  "connection_type": "AIMP (Direct HTTP API)",
+  "connection_type": "foobar2000 (beefweb)",
   "aimp_ip": "127.0.0.1",
   "aimp_port": 19122,
   "vlc_ip": "127.0.0.1",
   "vlc_port": 8080,
   "vlc_password": "",
+  "foobar_ip": "127.0.0.1",
+  "foobar_port": 8880,
   "custom_management_name": "Your name",
   "custom_logo_url": "/static/logo.png",
   "theme_color": "#1fbf75",
@@ -70,10 +80,25 @@ After saving, the wizard creates `config.json`. The file can be edited manually 
 }
 ```
 
+Supported `connection_type` values:
+- `AIMP (Direct HTTP API)`
+- `VLC (HTTP API)`
+- `foobar2000 (beefweb)`
+
+## Supported features by player
+
+| Feature | AIMP | VLC | foobar2000 |
+|---|---|---|---|
+| Play / Pause / Stop | ✓ | ✓ | ✓ |
+| Next / Prev | ✓ | ✓ | ✓ |
+| Volume control | ✓ | ✓ | ✓ |
+| Mute | ✓ | — | ✓ |
+| Playlist list | ✓ | — | ✓ |
+| Track list | ✓ | ✓ | ✓ |
+| Focus navigation | ✓ | — | — |
+
 ## Screenshots:
 
 <img width="1866" height="922" alt="c1s1" src="https://github.com/user-attachments/assets/79a3c6b6-ba21-4206-822f-4fd8018fc9d4" />
 
 <img width="1866" height="1057" alt="c1s2" src="https://github.com/user-attachments/assets/50dace46-3bbb-46b8-852c-dd830eb84905" />
-
-

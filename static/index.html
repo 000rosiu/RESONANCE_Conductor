@@ -34,6 +34,7 @@
           <select name="connection_type">
             <option value="AIMP (Direct HTTP API)">AIMP (Direct HTTP API)</option>
             <option value="VLC (HTTP API)">VLC (HTTP API)</option>
+            <option value="foobar2000 (beefweb)">foobar2000 (beefweb)</option>
           </select>
         </label>
         <div class="form-grid" data-connection-fields="aimp">
@@ -55,6 +56,14 @@
         <label data-connection-fields="vlc"><span data-i18n="vlcPassword">VLC HTTP password</span>
           <input name="vlc_password" type="password" autocomplete="new-password" data-i18n-placeholder="vlcPasswordPlaceholder" placeholder="Leave empty if not configured">
         </label>
+        <div class="form-grid" data-connection-fields="foobar">
+          <label><span data-i18n="foobarIp">foobar2000 IP</span>
+            <input name="foobar_ip" value="127.0.0.1" autocomplete="off">
+          </label>
+          <label><span data-i18n="foobarPort">beefweb port</span>
+            <input name="foobar_port" type="number" min="1" max="65535" value="8880">
+          </label>
+        </div>
         <label><span data-i18n="teamName">Team name</span>
           <input name="custom_management_name" value="Team" autocomplete="off">
         </label>
@@ -181,6 +190,7 @@
           <select name="connection_type">
             <option value="AIMP (Direct HTTP API)">AIMP (Direct HTTP API)</option>
             <option value="VLC (HTTP API)">VLC (HTTP API)</option>
+            <option value="foobar2000 (beefweb)">foobar2000 (beefweb)</option>
           </select>
         </label>
         <div class="form-grid" data-connection-fields="aimp">
@@ -202,6 +212,14 @@
         <label data-connection-fields="vlc"><span data-i18n="vlcPassword">VLC HTTP password</span>
           <input name="vlc_password" type="password" autocomplete="new-password" data-i18n-placeholder="vlcPasswordPlaceholder" placeholder="Leave empty to keep the current password">
         </label>
+        <div class="form-grid" data-connection-fields="foobar">
+          <label><span data-i18n="foobarIp">foobar2000 IP</span>
+            <input name="foobar_ip" autocomplete="off">
+          </label>
+          <label><span data-i18n="foobarPort">beefweb port</span>
+            <input name="foobar_port" type="number" min="1" max="65535">
+          </label>
+        </div>
         <label><span data-i18n="teamName">Team name</span>
           <input name="custom_management_name" autocomplete="off">
         </label>
