@@ -86,6 +86,6 @@ Supported `connection_type` values:
 
 ## Screenshots:
 
-<img width="1866" height="922" alt="c1s1" src="https://github.com/user-attachments/assets/79a3c6b6-ba21-4206-822f-4fd8018fc9d4" />
+<img width="1878" height="1231" alt="obraz" src="https://github.com/user-attachments/assets/b00107c6-1c85-4b12-8308-d365624b61be" />
 
-<img width="1866" height="1057" alt="c1s2" src="https://github.com/user-attachments/assets/50dace46-3bbb-46b8-852c-dd830eb84905" />
+<img width="1878" height="1256" alt="obraz" src="https://github.com/user-attachments/assets/dd6b898f-9327-4eed-a928-44728f5cc2d5" />
