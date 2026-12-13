@@ -366,6 +366,7 @@ function setSmallPanel(titleId, metaId, title, meta) {
 function setVolume(value) {
   const volume = Math.max(0, Math.min(100, Number(value) || 0));
   $("volumeValue").textContent = `${volume}%`;
+  document.documentElement.style.setProperty("--volume-fill", `${volume}%`);
   if (!state.volumeDragging) $("volumeSlider").value = String(volume);
 }
 
@@ -472,7 +473,7 @@ async function pollStatus() {
       setConnection(true, connectionText("connected"));
       setVolume(data.volume);
       state.playing = Boolean(data.playing);
-      $("playPauseBtn").querySelector("span").textContent = state.playing ? "PAUSE" : "PLAY";
+      $("playPauseBtn").querySelector("span").textContent = state.playing ? "Pause" : "Play";
       $("muteBtn").classList.toggle("active", Boolean(data.muted));
       updateStatusPanels(data);
       renderHighlights();
@@ -481,7 +482,7 @@ async function pollStatus() {
       setConnection(false, connectionText("offline"));
       setTrack(t("playerUnavailable"), "");
       state.playing = false;
-      $("playPauseBtn").querySelector("span").textContent = "PLAY";
+      $("playPauseBtn").querySelector("span").textContent = "Play";
     }
   } catch {
     setConnection(false, connectionText("error"));

@@ -7,5 +7,6 @@ dist/
 __pycache__/
 *.py[cod]
 
-# User / machine specific config (contains local IPs and names)
+# User / machine specific config
 config.json
+backup.bundle

@@ -106,7 +106,7 @@ class SetupPayload(AppConfig):
     pass
 
 
-app = FastAPI(title=APP_FULL_NAME, version="1.3.0")
+app = FastAPI(title=APP_FULL_NAME, version="2.0.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
