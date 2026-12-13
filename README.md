@@ -45,19 +45,6 @@ Linux:
 ./start.sh
 ```
 
-## Building the Windows executable
-
-On Windows, run:
-```bat
-build-exe.bat
-```
-
-The script creates an isolated `.build-venv`, installs the build dependencies, and writes the result to `dist\Conductor.exe`.
-
-The executable's version metadata (CompanyName, ProductName, copyright, internal name, icon, etc.) is reused from the previous `Conductor.exe` build and kept in `version_info.txt`. To release a new version bump it in **both** `version_info.txt` and `main.py` (`FastAPI(version=...)`). Current version: `1.3.0`.
-
-Default panel address: `http://localhost:5000`. From a tablet, computer, or phone, go to the IP address of the computer running the middleware, e.g. `http://192.168.1.20:5000`.
-
 ## First-time Setup
 
 If `config.json` does not exist, the app displays a setup wizard. Select the connection type and fill in the appropriate fields.
